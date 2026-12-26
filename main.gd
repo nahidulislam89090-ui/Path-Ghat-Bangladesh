@@ -73,6 +73,7 @@ var pedestrians: Array = []
 var material_cache: Dictionary = {}
 var box_mesh := BoxMesh.new()
 var foliage: Array = []
+var foliage_colors: Array[Color] = []
 var touch_keys: Dictionary = {}
 var control_fingers: Dictionary = {}
 var touch_buttons: Dictionary = {}
@@ -463,7 +464,9 @@ func build_world():
 			if near_heritage(Vector3(xx,0,zz)):
 				continue
 			tile(Vector3(0.5,4,0.5),Vector3(xx,2,zz),"73573b")
-			foliage.append(Transform3D(Basis.from_scale(Vector3(3.5,3.4,3.5)),Vector3(xx,4.8,zz)))
+			var crown_size := rng.randf_range(2.8,4.2)
+			foliage.append(Transform3D(Basis.from_scale(Vector3(crown_size,crown_size*rng.randf_range(0.82,1.18),crown_size)),Vector3(xx,4.8,zz)))
+			foliage_colors.append([Color("497d4c"),Color("568650"),Color("638b52"),Color("3f7049")][rng.randi_range(0,3)])
 			tile(Vector3(0.25,7,0.25),Vector3(side*9,3.5,zz),"706955")
 			tile(Vector3(2,0.18,0.2),Vector3(side*9,6.5,zz),"706955")
 			if not near_cross(zz+11.5,18):
@@ -519,11 +522,15 @@ func build_world():
 	var canopy := SphereMesh.new()
 	canopy.radial_segments = 7
 	canopy.rings = 4
-	canopy.material = material_for("497d4c")
+	var leaf_material := material_for("ffffff")
+	leaf_material.vertex_color_use_as_albedo = true
+	canopy.material = leaf_material
 	leaves.mesh = canopy
+	leaves.use_colors = true
 	leaves.instance_count = foliage.size()
 	for i in range(foliage.size()):
 		leaves.set_instance_transform(i,foliage[i])
+		leaves.set_instance_color(i,foliage_colors[i])
 	var trees := MultiMeshInstance3D.new()
 	trees.multimesh = leaves
 	add_child(trees)
@@ -547,10 +554,13 @@ func build_world():
 	env.background_color = Color("a9cfd7")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("dbe9e8")
-	env.ambient_light_energy = 0.7
+	env.ambient_light_energy = 0.82
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.08
+	env.tonemap_white = 5.0
 	env.fog_enabled = true
-	env.fog_light_color = Color("b6d5d4")
-	env.fog_density = 0.0012
+	env.fog_light_color = Color("c1d9d5")
+	env.fog_density = 0.0009
 	world.environment = env
 	add_child(world)
 	for i in range(64):
