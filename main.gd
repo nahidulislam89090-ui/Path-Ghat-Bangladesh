@@ -335,6 +335,73 @@ func nearby_obstacles(bounds: AABB) -> Array:
 		result.append(obstacles[index])
 	return result
 
+func vehicle_intersects_obstacle(center: Vector3, half_width: float, half_length: float, obstacle: AABB) -> bool:
+	var forward := Vector2(-sin(heading),-cos(heading))
+	var side := Vector2(forward.y,-forward.x)
+	var offset := Vector2(center.x-obstacle.position.x-obstacle.size.x*0.5,center.z-obstacle.position.z-obstacle.size.z*0.5)
+	var obstacle_half := Vector2(obstacle.size.x*0.5,obstacle.size.z*0.5)
+	var radius_x := abs(side.x)*half_width+abs(forward.x)*half_length
+	var radius_z := abs(side.y)*half_width+abs(forward.y)*half_length
+	if abs(offset.x)>obstacle_half.x+radius_x or abs(offset.y)>obstacle_half.y+radius_z:
+		return false
+	if abs(offset.dot(side))>half_width+obstacle_half.x*abs(side.x)+obstacle_half.y*abs(side.y):
+		return false
+	return abs(offset.dot(forward))<=half_length+obstacle_half.x*abs(forward.x)+obstacle_half.y*abs(forward.y)
+
+func vehicle_intersects_circle(center: Vector3, half_width: float, half_length: float, point: Vector3, radius: float) -> bool:
+	var forward := Vector2(-sin(heading),-cos(heading))
+	var side := Vector2(forward.y,-forward.x)
+	var offset := Vector2(point.x-center.x,point.z-center.z)
+	var local_side := clampf(offset.dot(side),-half_width,half_width)
+	var local_forward := clampf(offset.dot(forward),-half_length,half_length)
+	var closest := side*local_side+forward*local_forward
+	return offset.distance_to(closest)<radius
+
+func vehicle_position_blocked(center: Vector3, half_width: float, half_length: float) -> bool:
+	var extent := Vector3(abs(cos(heading))*half_width+abs(sin(heading))*half_length,0,abs(sin(heading))*half_width+abs(cos(heading))*half_length)
+	if abs(center.x)+extent.x>325.0 or center.z-extent.z<=-845.0 or center.z+extent.z>=940.0:
+		return true
+	var probe := AABB(center-extent,Vector3(extent.x*2,1.6,extent.z*2))
+	for obstacle in nearby_obstacles(probe):
+		if vehicle_intersects_obstacle(center,half_width,half_length,obstacle):
+			return true
+	if driving:
+		for item in pedestrians:
+			if vehicle_intersects_circle(center,half_width,half_length,item.node.position,0.45):
+				return true
+		for item in traffic:
+			if item.node!=player and vehicle_intersects_circle(center,half_width,half_length,item.node.position,1.15):
+				return true
+	return false
+
+func move_vehicle_safely(motion: Vector3, half_width: float, half_length: float):
+	var distance := Vector2(motion.x,motion.z).length()
+	var steps := maxi(1,ceili(distance/0.4))
+	var step_motion := motion/float(steps)
+	for i in range(steps):
+		var candidate := pos+step_motion
+		if not vehicle_position_blocked(candidate,half_width,half_length):
+			pos = candidate
+			continue
+		var extent_z := abs(sin(heading))*half_width+abs(cos(heading))*half_length
+		if candidate.z-extent_z<=-845.0:
+			pos = Vector3(-3,0,-825)
+			velocity = 0
+			notify("নিরাপদ স্থানে ফিরে এসেছেন")
+			return
+		var moved := false
+		for axis_motion in [Vector3(step_motion.x,0,0),Vector3(0,0,step_motion.z)]:
+			if axis_motion.length_squared()<=0.000001:
+				continue
+			candidate = pos+axis_motion
+			if not vehicle_position_blocked(candidate,half_width,half_length):
+				pos = candidate
+				moved = true
+		if not moved:
+			velocity = 0
+			break
+		velocity *= 0.72
+
 func material_for(hex: String) -> StandardMaterial3D:
 	if material_cache.has(hex):
 		return material_cache[hex]
@@ -788,42 +855,28 @@ func _physics_process(delta):
 		var throttle = float(pressed("forward")) - float(pressed("back"))
 		var steer = float(pressed("right")) - float(pressed("left"))
 		var maximum = ([13.0,18.0,11.5,14.5][vehicle_variant]) if driving else 3.5
-		var target = throttle * maximum * (0.45 if throttle < 0 and driving else 1.0)
-		var acceleration: float = [10.0,13.0,7.5,11.0][vehicle_variant] if driving else 9.0
-		velocity = move_toward(velocity,target,delta * (acceleration if abs(throttle)>0 else 16.0))
+		var acceleration: float = [7.5,10.0,6.0,8.0][vehicle_variant] if driving else 8.0
+		var braking: float = 18.0 if driving else 12.0
+		var rolling_drag: float = 1.8 if driving else 7.0
+		if throttle==0:
+			velocity = move_toward(velocity,0.0,rolling_drag*delta)
+		elif abs(velocity)>0.15 and sign(velocity)!=sign(throttle):
+			velocity = move_toward(velocity,0.0,braking*delta)
+		else:
+			var target_speed := throttle*maximum*(0.45 if throttle<0 and driving else 1.0)
+			velocity = move_toward(velocity,target_speed,acceleration*delta)
 		if driving:
-			heading -= steer * delta * (1.5 if bike else 1.1) * min(abs(velocity)/2.0,1.0) * sign(velocity)
+			var speed_grip := clampf(abs(velocity)/2.5,0.0,1.0)
+			heading -= steer*delta*(1.45 if bike else 1.0)*speed_grip*sign(velocity)
 		else:
 			heading -= steer * delta * 2.3
 		var direction := Vector3(-sin(heading),0,-cos(heading))
-		var next: Vector3 = pos + direction * velocity * delta
-		var blocked := false
-		var half_width := 0.85 if driving else 0.3
-		var half_length: float = [1.8,0.95,2.15,1.55][vehicle_variant] if driving else 0.3
-		var extent := Vector3(abs(cos(heading))*half_width+abs(sin(heading))*half_length,0,abs(sin(heading))*half_width+abs(cos(heading))*half_length)
-		var probe := AABB(next-extent,Vector3(extent.x*2,1.6,extent.z*2))
-		for obstacle in nearby_obstacles(probe):
-			if obstacle.intersects(probe):
-				blocked = true
-				break
+		var half_width := (0.48 if bike else 0.85) if driving else 0.3
+		var half_length := 0.3
 		if driving:
-			for item in pedestrians:
-				var person: Node3D = item.node
-				if person.position.distance_to(next)<2.0:
-					blocked = true
-					break
-			for item in traffic:
-				var npc: Node3D = item.node
-				if npc.position.distance_to(next)<2.8:
-					blocked = true
-					break
-		if not blocked and abs(next.x)<325 and next.z > -845 and next.z < 940:
-			pos = next
-		else:
-			velocity = 0
-			if next.z <= -845:
-				pos = Vector3(-3,0,-825)
-				notify("নিরাপদ স্থানে ফিরে এসেছেন")
+			half_length = 1.0 if bike else [1.8,0.95,2.15,1.55][vehicle_variant]
+		var motion := direction*velocity*delta
+		move_vehicle_safely(motion,half_width,half_length)
 		save_timer += delta
 		if save_timer > 10:
 			save_timer = 0
