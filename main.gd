@@ -37,6 +37,7 @@ var tutorial_done := false
 var pos := Vector3(-3,0,840)
 var heading := 0.0
 var velocity := 0.0
+var impact_cooldown := 0.0
 var driving := true
 var bike := false
 var vehicle_variant := 0
@@ -357,6 +358,42 @@ func vehicle_intersects_circle(center: Vector3, half_width: float, half_length: 
 	var closest := side*local_side+forward*local_forward
 	return offset.distance_to(closest)<radius
 
+func traffic_collision_radius(item: Dictionary) -> float:
+	return [1.25,0.72,1.1,1.1,1.9][clampi(int(item.get("kind",0)),0,4)]
+
+func traffic_contact_at(center: Vector3, half_width: float, half_length: float) -> Dictionary:
+	if not driving:
+		return {}
+	for item in traffic:
+		if vehicle_intersects_circle(center,half_width,half_length,item.node.position,traffic_collision_radius(item)):
+			return item
+	return {}
+
+func apply_traffic_impact(item: Dictionary, center: Vector3):
+	if impact_cooldown>0:
+		return
+	var forward := Vector3(-sin(heading),0,-cos(heading))
+	var normal := Vector3(center.x-item.node.position.x,0,center.z-item.node.position.z)
+	if normal.length_squared()<0.0001:
+		normal = -forward
+	else:
+		normal = normal.normalized()
+	var traffic_state: Array = route_sample(float(item.t)+1.0,bool(item.get("local",true)),int(item.get("route_id",0)))
+	var player_motion := forward*velocity
+	var traffic_motion: Vector3 = traffic_state[1]*float(item.speed)
+	var closing_speed := -(player_motion-traffic_motion).dot(normal)
+	if closing_speed<=0.15:
+		return
+	var player_mass := [1300.0,180.0,1900.0,1050.0][vehicle_variant] if driving else 75.0
+	var traffic_mass := [1000.0,180.0,550.0,650.0,2100.0][clampi(int(item.get("kind",0)),0,4)]
+	var impulse_share := traffic_mass/(player_mass+traffic_mass)
+	var impacted_velocity := player_motion+normal*closing_speed*1.08*impulse_share
+	velocity = impacted_velocity.dot(forward)
+	if abs(velocity)<0.45:
+		velocity = 0
+	item.speed = maxf(0.0,float(item.speed)-closing_speed*(1.0-impulse_share)*0.35)
+	impact_cooldown = 0.45
+
 func vehicle_position_blocked(center: Vector3, half_width: float, half_length: float) -> bool:
 	var extent := Vector3(abs(cos(heading))*half_width+abs(sin(heading))*half_length,0,abs(sin(heading))*half_width+abs(cos(heading))*half_length)
 	if abs(center.x)+extent.x>325.0 or center.z-extent.z<=-845.0 or center.z+extent.z>=940.0:
@@ -369,9 +406,8 @@ func vehicle_position_blocked(center: Vector3, half_width: float, half_length: f
 		for item in pedestrians:
 			if vehicle_intersects_circle(center,half_width,half_length,item.node.position,0.45):
 				return true
-		for item in traffic:
-			if item.node!=player and vehicle_intersects_circle(center,half_width,half_length,item.node.position,1.15):
-				return true
+		if not traffic_contact_at(center,half_width,half_length).is_empty():
+			return true
 	return false
 
 func move_vehicle_safely(motion: Vector3, half_width: float, half_length: float):
@@ -383,6 +419,10 @@ func move_vehicle_safely(motion: Vector3, half_width: float, half_length: float)
 		if not vehicle_position_blocked(candidate,half_width,half_length):
 			pos = candidate
 			continue
+		var traffic_contact := traffic_contact_at(candidate,half_width,half_length)
+		if not traffic_contact.is_empty():
+			apply_traffic_impact(traffic_contact,candidate)
+			return
 		var extent_z := abs(sin(heading))*half_width+abs(cos(heading))*half_length
 		if candidate.z-extent_z<=-845.0:
 			pos = Vector3(-3,0,-825)
@@ -637,7 +677,7 @@ func build_world():
 		var phase := float(i)*112.0
 		var initial: Array = route_sample(phase,i%4!=0,i)
 		npc.position = initial[0]
-		traffic.append({"node":npc,"t":phase,"kind":i%5,"speed":0.0})
+		traffic.append({"node":npc,"t":phase,"kind":i%5,"speed":0.0,"local":i%4!=0,"route_id":i})
 	for i in range(64):
 		var person := Node3D.new()
 		add_child(person)
@@ -854,10 +894,10 @@ func _physics_process(delta):
 				person.rotation.y = 0 if cos(phase)<0 else PI
 		var throttle = float(pressed("forward")) - float(pressed("back"))
 		var steer = float(pressed("right")) - float(pressed("left"))
-		var maximum = ([13.0,18.0,11.5,14.5][vehicle_variant]) if driving else 3.5
+		var maximum: float = [13.0,18.0,11.5,14.5][vehicle_variant] if driving else 3.5
 		var acceleration: float = [7.5,10.0,6.0,8.0][vehicle_variant] if driving else 8.0
-		var braking: float = 18.0 if driving else 12.0
-		var rolling_drag: float = 1.8 if driving else 7.0
+		var braking: float = [22.0,16.0,16.0,24.0][vehicle_variant] if driving else 12.0
+		var rolling_drag: float = [1.7,1.2,1.9,2.1][vehicle_variant] if driving else 7.0
 		if throttle==0:
 			velocity = move_toward(velocity,0.0,rolling_drag*delta)
 		elif abs(velocity)>0.15 and sign(velocity)!=sign(throttle):
@@ -867,7 +907,7 @@ func _physics_process(delta):
 			velocity = move_toward(velocity,target_speed,acceleration*delta)
 		if driving:
 			var speed_grip := clampf(abs(velocity)/2.5,0.0,1.0)
-			heading -= steer*delta*(1.45 if bike else 1.0)*speed_grip*sign(velocity)
+			heading -= steer*delta*[1.0,1.5,0.72,1.12][vehicle_variant]*speed_grip*sign(velocity)
 		else:
 			heading -= steer * delta * 2.3
 		var direction := Vector3(-sin(heading),0,-cos(heading))
@@ -876,6 +916,7 @@ func _physics_process(delta):
 		if driving:
 			half_length = 1.0 if bike else [1.8,0.95,2.15,1.55][vehicle_variant]
 		var motion := direction*velocity*delta
+		impact_cooldown = maxf(0.0,impact_cooldown-delta)
 		move_vehicle_safely(motion,half_width,half_length)
 		save_timer += delta
 		if save_timer > 10:

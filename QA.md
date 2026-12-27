@@ -7,9 +7,15 @@ Install the QA APK on an arm64 Android phone. Record phone model, Android versio
 - Hold forward and turn simultaneously. Release both in either order.
 - Drag the camera with a second finger while driving.
 - Slide between forward and reverse. Lift all fingers and confirm motion stops.
+- Compare acceleration, braking and steering across the motorcycle, default car, pickup and small car.
+- Bump moving traffic at low and higher speed. Confirm the player slows or rebounds and traffic continues without repeated jitter.
+- In the N809 corridor, steer into both road edges and the roadside trees. Confirm the car stays out of scenery and can steer away after contact.
 - Open the menu while holding a control, return and confirm no stuck input.
 - Background and resume the app. Check controls and saved progress.
 - Repeat in different screen sizes. Check Bengali text, button overlap and photo capture.
+
+## Physics update 1.9
+The 1.9 source changes are not included in the linked 1.8 APK. Export the 1.9 QA APK before starting this checklist. Record edge contacts, traffic impacts and frame timing on a physical arm64 Android device; these checks have not been completed yet.
 
 ## Local playtest
 Recruit 5–10 local players with their consent. Give each a route, a photo task and a delivery task. Record completion, time, confusion points and device issues without collecting personal identifiers. Ask local reviewers to flag incorrect place names, relative positions and road connections. Prioritize repeated issues and retest fixes.

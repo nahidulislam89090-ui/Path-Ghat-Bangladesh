@@ -22,6 +22,8 @@ Explore a condensed world inspired by Lakshmipur, Bangladesh. Drive or walk thro
 The game saves progress, settings, photos and optional playtest notes on the device. It does not automatically upload notes or photos. The atlas source button opens a source website in the external browser. Verify the final distributed build and complete the store's data declarations with the publisher's actual practices.
 
 ## Publisher handoff
+- Export the 1.9.0-preview QA build from the current source. The checked-in 1.8 APK does not contain the 1.9 physics changes.
+- Complete the 1.9 Android physics and frame-time checks in QA.md before describing those changes as device-verified.
 - Confirm publisher name, support contact, privacy notice URL and store account details.
 - Confirm package identity, release version and publisher-controlled release identity.
 - Complete applicable store content, age and data declarations.

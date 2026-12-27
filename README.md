@@ -1,6 +1,6 @@
 # Pathghat Bangladesh
 
-Android QA APK: [builds/Pathghat-1.8-QA.apk](builds/Pathghat-1.8-QA.apk)
+Current source: 1.9 physics update. The linked APK is the older 1.8 QA build and does not contain these changes: [builds/Pathghat-1.8-QA.apk](builds/Pathghat-1.8-QA.apk)
 
 Open project.godot in Godot 4.4.1 to run the source.
 
@@ -69,3 +69,8 @@ The local map and geographic atlas now have a visible return button at the top. 
 
 ## 1.8 live minimap
 The gameplay HUD shows a north-up minimap centered on the player. The arrow indicates heading, roads and nearby journal points are drawn, and active trip guidance appears in gold. The caption shows the nearby location or area. Tap the minimap to open the full map. Automated checks cover projection, clipping, heading, location and opening the map.
+
+## 1.9 physics source update
+Player vehicles now use vehicle-specific acceleration, braking, coasting and steering rates. Moving traffic responds to impact with a mass-weighted speed change. The N809 corridor now checks shoulder edges and nearby roadside trees, with collision slowdown and steering response. Static obstacles and corridor scenery use spatial grids to limit collision checks.
+
+The Android export preset is set to version 1.9.0-preview (code 9) and targets `builds/Pathghat-1.9-QA.apk`. This APK has not yet been exported. Android touch feel, collision behavior and frame time need physical-device verification.
