@@ -75,9 +75,7 @@ var material_cache: Dictionary = {}
 var box_mesh := BoxMesh.new()
 var foliage: Array = []
 var foliage_colors: Array[Color] = []
-var touch_keys: Dictionary = {}
 var control_fingers: Dictionary = {}
-var touch_buttons: Dictionary = {}
 var mini_map = null
 var mini_map_elapsed := 0.0
 var performance_visible := false
@@ -141,6 +139,10 @@ var heritage_centers := [
 	Vector3(120,0,515),Vector3(-80,0,14),Vector3(150,0,-446)
 ]
 var trip_action := Button.new()
+var joystick: VirtualJoystick
+var joystick_touch_id := -1
+var joystick_mouse_active := false
+var joystick_reference_yaw := 0.0
 
 func trip_kind() -> String:
 	if active_trip<0:
@@ -892,8 +894,18 @@ func _physics_process(delta):
 			else:
 				person.position.z = origin.z + sin(phase)*3.0
 				person.rotation.y = 0 if cos(phase)<0 else PI
-		var throttle = float(pressed("forward")) - float(pressed("back"))
-		var steer = float(pressed("right")) - float(pressed("left"))
+		var throttle := -joystick.axis.y
+		var steer := joystick.axis.x
+		if pressed("forward"): throttle = maxf(throttle,1.0)
+		if pressed("back"): throttle = minf(throttle,-1.0)
+		if pressed("right"): steer = maxf(steer,1.0)
+		if pressed("left"): steer = minf(steer,-1.0)
+		if not driving and joystick.is_touching and joystick.axis.length() > 0.08:
+			var target_heading := joystick_reference_yaw-atan2(joystick.axis.x,-joystick.axis.y)
+			heading = lerp_angle(heading,target_heading,1.0-exp(-delta*14.0))
+			orbit = joystick_reference_yaw-heading
+			throttle = joystick.axis.length()
+			steer = 0.0
 		var maximum: float = [13.0,18.0,11.5,14.5][vehicle_variant] if driving else 3.5
 		var acceleration: float = [7.5,10.0,6.0,8.0][vehicle_variant] if driving else 8.0
 		var braking: float = [22.0,16.0,16.0,24.0][vehicle_variant] if driving else 12.0
@@ -1006,8 +1018,6 @@ func _physics_process(delta):
 		trip_action.visible = false
 
 func pressed(key: String) -> bool:
-	if key in touch_keys.values():
-		return true
 	if held.get(key,false):
 		return true
 	match key:
@@ -1080,10 +1090,14 @@ func select_vehicle(use_bike: bool, variant: int = 0):
 
 func _unhandled_input(event):
 	if event is InputEventScreenDrag and not paused_game and not control_fingers.has(event.index):
-		orbit -= event.relative.x * 0.006
+		var drag_orbit_delta := -event.relative.x*0.006
+		orbit += drag_orbit_delta
+		if joystick.is_touching: joystick_reference_yaw += drag_orbit_delta
 		pitch = clamp(pitch + event.relative.y*0.002,0.0,0.7)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not paused_game:
-		orbit -= event.relative.x*0.006
+		var mouse_orbit_delta := -event.relative.x*0.006
+		orbit += mouse_orbit_delta
+		if joystick.is_touching: joystick_reference_yaw += mouse_orbit_delta
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_E: toggle_walk()
@@ -1134,6 +1148,14 @@ func place_control(node: Control, anchor: Vector2, offset: Vector2, size: Vector
 	node.offset_right = offset.x+size.x
 	node.offset_bottom = offset.y+size.y
 
+func resize_joystick():
+	var viewport_size := get_viewport().get_visible_rect().size
+	var diameter := clampf(minf(viewport_size.x,viewport_size.y)*0.27,136.0,184.0)
+	joystick.offset_left = 20
+	joystick.offset_top = -diameter-20
+	joystick.offset_right = 20+diameter
+	joystick.offset_bottom = -20
+
 func build_ui():
 	add_child(hud)
 	hud.add_child(controls)
@@ -1169,18 +1191,12 @@ func build_ui():
 	place_control(make_button("গাড়ি / হাঁটা",toggle_walk),Vector2.RIGHT,Vector2(-180,68),Vector2(165,48))
 	place_control(make_button("ছবি",open_photo),Vector2.RIGHT,Vector2(-180,122),Vector2(165,48))
 	place_control(make_button("মানচিত্র",open_map),Vector2.RIGHT,Vector2(-180,176),Vector2(165,48))
-	var keys = [
-		["◀","left",Vector2(16,-78)],["▶","right",Vector2(90,-78)],
-		["▼","back",Vector2(-160,-78)],["▲","forward",Vector2(-82,-78)]]
-	for item in keys:
-		var button := make_button(item[0],func(): pass)
-		button.custom_minimum_size = Vector2(60,56)
-		var key: String = item[1]
-		button.button_down.connect(func(): held[key] = true)
-		button.button_up.connect(func(): held[key] = false)
-		var anchor = Vector2(0,1) if key in ["left","right"] else Vector2(1,1)
-		place_control(button,anchor,item[2],Vector2(66,62))
-		touch_buttons[key] = button
+	joystick = VirtualJoystick.new()
+	joystick.name = "VirtualJoystick"
+	joystick.mouse_filter = Control.MOUSE_FILTER_STOP
+	place_control(joystick,Vector2(0,1),Vector2(20,-204),Vector2(184,184))
+	get_viewport().size_changed.connect(resize_joystick)
+	resize_joystick()
 	mini_map = preload("res://minimap.gd").new()
 	mini_map.places = places
 	mini_map.cross_roads = CROSS_ROADS
@@ -1202,7 +1218,7 @@ func panel_start(title: String):
 	map_open = false
 	paused_game = true
 	held.clear()
-	touch_keys.clear()
+	reset_joystick()
 	control_fingers.clear()
 	clear_overlay()
 	overlay.visible = true
@@ -1227,33 +1243,47 @@ func close_menu():
 	overlay.visible = false
 	paused_game = false
 	held.clear()
-	touch_keys.clear()
+	reset_joystick()
 	control_fingers.clear()
 
 func _input(event):
 	if event is InputEventScreenTouch:
-		if event.pressed and not paused_game:
+		if event.pressed:
+			if paused_game: return
 			touch_presses += 1
-		if not event.pressed:
-			touch_keys.erase(event.index)
+			if joystick_touch_id < 0 and joystick.get_global_rect().has_point(event.position):
+				joystick_touch_id = event.index
+				joystick_reference_yaw = heading+orbit
+				control_fingers[event.index] = true
+				joystick.set_pointer_from_screen(event.position)
+				get_viewport().set_input_as_handled()
+		elif event.index == joystick_touch_id:
+			joystick.release_stick()
+			joystick_touch_id = -1
 			control_fingers.erase(event.index)
-		elif not paused_game:
-			for key in touch_buttons:
-				var button: Control = touch_buttons[key]
-				if button.get_global_rect().has_point(event.position):
-					touch_keys[event.index] = key
-					control_fingers[event.index] = true
-					break
-	elif event is InputEventScreenDrag and touch_keys.has(event.index):
-		var key: String = touch_keys[event.index]
-		var button: Control = touch_buttons[key]
-		if not button.get_global_rect().has_point(event.position):
-			touch_keys.erase(event.index)
-			for next_key in touch_buttons:
-				var next_button: Control = touch_buttons[next_key]
-				if next_button.get_global_rect().has_point(event.position):
-					touch_keys[event.index] = next_key
-					break
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and event.index == joystick_touch_id:
+		joystick.set_pointer_from_screen(event.position)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and not paused_game and joystick.get_global_rect().has_point(event.position):
+			joystick_mouse_active = true
+			joystick_reference_yaw = heading+orbit
+			joystick.set_pointer_from_screen(event.position)
+			get_viewport().set_input_as_handled()
+		elif not event.pressed and joystick_mouse_active:
+			joystick_mouse_active = false
+			joystick.release_stick()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and joystick_mouse_active:
+		joystick.set_pointer_from_screen(event.position)
+		get_viewport().set_input_as_handled()
+
+func reset_joystick():
+	if is_instance_valid(joystick):
+		joystick.release_stick(true)
+	joystick_touch_id = -1
+	joystick_mouse_active = false
 
 func add_close():
 	menu_box.add_child(make_button("বন্ধ করুন",close_menu))
@@ -1597,7 +1627,7 @@ func _notification(what):
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if is_node_ready():
 			held.clear()
-			touch_keys.clear()
+			reset_joystick()
 			control_fingers.clear()
 			save_progress()
 			paused_game = true

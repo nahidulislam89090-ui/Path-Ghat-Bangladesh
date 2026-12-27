@@ -23,12 +23,17 @@ func run():
 	var event := InputEventScreenTouch.new()
 	event.index = 1
 	event.pressed = true
-	event.position = corridor.buttons["forward"].get_global_rect().get_center()
+	event.position = corridor.joystick.get_global_rect().get_center()
 	corridor._input(event)
-	check(corridor.pressed("forward"), "touch forward")
+	check(corridor.joystick.is_touching, "joystick touch start")
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = event.position-Vector2(0,corridor.joystick.size.y*0.28)
+	corridor._input(drag)
+	check(corridor.joystick.axis.y < -0.99, "joystick forward")
 	event.pressed = false
 	corridor._input(event)
-	check(corridor.touch.is_empty(), "touch release")
+	check(corridor.joystick_touch_id == -1 and not corridor.joystick.is_touching, "joystick release")
 	corridor.distance = corridor.length
 	corridor._physics_process(0.016)
 	check(corridor.finished, "finish")

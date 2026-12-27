@@ -16,8 +16,10 @@ var length := 0.0
 var car := Node3D.new()
 var camera := Camera3D.new()
 var hud := Label.new()
-var touch: Dictionary = {}
 var buttons: Dictionary = {}
+var joystick: VirtualJoystick
+var joystick_touch_id := -1
+var joystick_mouse_active := false
 var finished := false
 var notice := ""
 var notice_time := 0.0
@@ -232,8 +234,6 @@ func place_car(delta: float):
 	camera.look_at(car.position+dir*2+Vector3.UP,Vector3.UP)
 
 func pressed(action: String) -> bool:
-	if action in touch.values():
-		return true
 	match action:
 		"forward": return Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
 		"back": return Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
@@ -245,14 +245,18 @@ func _physics_process(delta):
 	if points.size()<2:
 		return
 	notice_time = maxf(0.0,notice_time-delta)
-	var throttle := float(pressed("forward"))-float(pressed("back"))
+	var throttle := -joystick.axis.y
+	if pressed("forward"): throttle = maxf(throttle,1.0)
+	if pressed("back"): throttle = minf(throttle,-1.0)
 	if throttle==0:
 		speed = move_toward(speed,0.0,delta*1.5)
 	elif abs(speed)>0.12 and sign(speed)!=sign(throttle):
 		speed = move_toward(speed,0.0,delta*8.0)
 	else:
 		speed = move_toward(speed,throttle*5.5,delta*3.5)
-	var steer := float(pressed("right"))-float(pressed("left"))
+	var steer := joystick.axis.x
+	if pressed("right"): steer = maxf(steer,1.0)
+	if pressed("left"): steer = minf(steer,-1.0)
 	var lateral_target := steer*2.8
 	var lateral_response := 11.0 if steer!=0 else 5.0
 	lateral_speed = move_toward(lateral_speed,lateral_target,delta*lateral_response)
@@ -306,24 +310,37 @@ func build_controls():
 	info.position = Vector2(20,48)
 	info.add_theme_constant_override("outline_size",5)
 	layer.add_child(info)
-	for item in [["left","◀",Vector2(16,-78),Vector2(0,1)],["right","▶",Vector2(90,-78),Vector2(0,1)],["back","▼",Vector2(-160,-78),Vector2(1,1)],["forward","▲",Vector2(-82,-78),Vector2(1,1)],["exit","ফিরুন",Vector2(-115,12),Vector2(1,0)]]:
-		var button := Button.new()
-		button.text = item[1]
-		button.add_theme_font_size_override("font_size",22)
-		layer.add_child(button)
-		button.anchor_left = item[3].x
-		button.anchor_right = item[3].x
-		button.anchor_top = item[3].y
-		button.anchor_bottom = item[3].y
-		button.offset_left = item[2].x
-		button.offset_top = item[2].y
-		button.offset_right = item[2].x+66 if item[0]!="exit" else item[2].x+100
-		button.offset_bottom = item[2].y+62 if item[0]!="exit" else item[2].y+44
-		buttons[item[0]] = button
-		if item[0]=="exit":
-			button.pressed.connect(return_to_game)
+	var button := Button.new()
+	button.text = "ফিরুন"
+	button.add_theme_font_size_override("font_size",22)
+	layer.add_child(button)
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.offset_left = -115
+	button.offset_top = 12
+	button.offset_right = -15
+	button.offset_bottom = 56
+	buttons["exit"] = button
+	button.pressed.connect(return_to_game)
+	joystick = VirtualJoystick.new()
+	joystick.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(joystick)
+	joystick.anchor_left = 0.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_bottom = 1.0
+	get_viewport().size_changed.connect(resize_joystick)
+	resize_joystick()
 	if OS.has_feature("mobile"):
 		RenderingServer.set_default_clear_color(Color("a9d2de"))
+
+func resize_joystick():
+	var viewport_size := get_viewport().get_visible_rect().size
+	var diameter := clampf(minf(viewport_size.x,viewport_size.y)*0.27,136.0,184.0)
+	joystick.offset_left = 20
+	joystick.offset_top = -diameter-20
+	joystick.offset_right = 20+diameter
+	joystick.offset_bottom = -20
 
 func return_to_game():
 	get_tree().change_scene_to_file("res://main.tscn")
@@ -332,29 +349,29 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_B]:
 		return_to_game()
 	if event is InputEventScreenTouch:
-		if not event.pressed:
-			touch.erase(event.index)
-		else:
-			for key in buttons:
-				if key!="exit" and buttons[key].get_global_rect().has_point(event.position):
-					touch[event.index] = key
-					break
-	elif event is InputEventScreenDrag and touch.has(event.index):
-		var key: String = touch[event.index]
-		if not buttons[key].get_global_rect().has_point(event.position):
-			touch.erase(event.index)
-			for next_key in buttons:
-				if next_key!="exit" and buttons[next_key].get_global_rect().has_point(event.position):
-					touch[event.index] = next_key
-					break
-	if event is InputEventMouseButton and not OS.has_feature("mobile") and event.button_index==MOUSE_BUTTON_LEFT:
-		if not event.pressed:
-			touch.erase(-1)
-		else:
-			for key in buttons:
-				if key!="exit" and buttons[key].get_global_rect().has_point(event.position):
-					touch[-1] = key
-					break
+		if event.pressed and joystick_touch_id < 0 and joystick.get_global_rect().has_point(event.position):
+			joystick_touch_id = event.index
+			joystick.set_pointer_from_screen(event.position)
+			get_viewport().set_input_as_handled()
+		elif not event.pressed and event.index == joystick_touch_id:
+			joystick_touch_id = -1
+			joystick.release_stick()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and event.index == joystick_touch_id:
+		joystick.set_pointer_from_screen(event.position)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and joystick.get_global_rect().has_point(event.position):
+			joystick_mouse_active = true
+			joystick.set_pointer_from_screen(event.position)
+			get_viewport().set_input_as_handled()
+		elif not event.pressed and joystick_mouse_active:
+			joystick_mouse_active = false
+			joystick.release_stick()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and joystick_mouse_active:
+		joystick.set_pointer_from_screen(event.position)
+		get_viewport().set_input_as_handled()
 
 
 func _notification(what):

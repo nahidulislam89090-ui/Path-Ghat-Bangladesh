@@ -1,6 +1,6 @@
 # Pathghat Bangladesh
 
-Current source: 2.0 district atlas and physics updates. The linked APK is the older 1.8 QA build and does not contain these changes: [builds/Pathghat-1.8-QA.apk](builds/Pathghat-1.8-QA.apk). Godot is not installed in this environment, so the 2.0 APK has not been exported.
+Current source: 2.0 district atlas, physics and mobile joystick updates. The linked APK is the older 1.8 QA build and does not contain these changes: [builds/Pathghat-1.8-QA.apk](builds/Pathghat-1.8-QA.apk). Godot is not installed in this environment, so the 2.0 APK has not been exported.
 
 Open project.godot in Godot 4.4.1 to run the source.
 
@@ -10,7 +10,7 @@ Godot 4.4.1 Android exploration prototype.
 
 ## Controls
 
-মোবাইলে নিচের তীর দিয়ে চালান, দৃশ্য টেনে ক্যামেরা ঘোরান।
+মোবাইলে বাম-নিচের গোল joystick টেনে গাড়ি বা চরিত্র চালান; অন্য জায়গায় টেনে ক্যামেরা ঘোরান।
 গাড়ি / হাঁটা দিয়ে ওঠানামা করুন। ছবি ও মানচিত্রের বোতাম ব্যবহার করুন।
 মেনুতে যান নির্বাচন, আলো, শব্দ, গ্রাফিক্স, জার্নাল ও ভ্রমণসূচি আছে।
 ডেস্কটপে WASD / তীর, E, P, Esc ব্যবহার করুন।
@@ -81,3 +81,5 @@ The geographic atlas now draws the mapped Lakshmipur district boundary, all five
 The vector export is `lakshmipur_map.json`; `tools/build_lakshmipur_map.py` rebuilds it from the raw Overpass extracts in `geodata/`. OSM snapshot: 2026-12-27. OSM data is © OpenStreetMap contributors and available under ODbL 1.0. The atlas links to the Bangladesh Bureau of Statistics (BBS) 2022 Lakshmipur District Report for administrative reference.
 
 This dataset is a detailed mapped-data base, not a verified exhaustive gazetteer: OSM name coverage does not include every BBS village, market, bridge, or public place. OSM boundary and feature accuracy varies, and field verification is still needed. The main 3D driving world remains the existing compact fictional layout; the district atlas is an integrated real-world exploration/reference map, not yet a district-scale 3D driving world. Do not use it for navigation or emergency response.
+
+The four directional touch buttons were replaced by one shared circular joystick in the main game and N809 driving corridor. It provides analog throttle and steering while driving, and camera-relative 360-degree movement while walking. Its size adapts to viewport height, it returns to center after release, and keyboard controls remain available on desktop. Android hardware behavior still needs device testing.
