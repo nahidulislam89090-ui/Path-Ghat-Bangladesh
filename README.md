@@ -1,6 +1,6 @@
 # Pathghat Bangladesh
 
-Current source: 1.9 physics update. The linked APK is the older 1.8 QA build and does not contain these changes: [builds/Pathghat-1.8-QA.apk](builds/Pathghat-1.8-QA.apk)
+Current source: 2.0 district atlas and physics updates. The linked APK is the older 1.8 QA build and does not contain these changes: [builds/Pathghat-1.8-QA.apk](builds/Pathghat-1.8-QA.apk). Godot is not installed in this environment, so the 2.0 APK has not been exported.
 
 Open project.godot in Godot 4.4.1 to run the source.
 
@@ -57,7 +57,7 @@ Data attribution: Bangladesh Bureau of Statistics (BBS), ECDS open data portal a
 Run corridor checks with Godot --headless --path . --script res://tests/qa_corridor.gd .
 
 ## 1.4 QA status
-The geographic atlas provides six reference points, their source links and the N809 polyline. Points have varying precision and are not surveyed coordinates. The atlas supports panning, zooming and selecting entries. It does not supply a complete road network.
+The earlier atlas provided six reference points and the N809 polyline. It has since been replaced by the district vector atlas described in section 2.0. The previous six points had varying precision and were not surveyed coordinates.
 
 Headless checks passed for the original 137 checks, corridor, atlas and touch diagnostics. Headless audio playback is disabled to avoid retaining audio playback objects during automated tests. Device FPS, touch feel, full map verification, player feedback and publisher release identity remain unverified.
 
@@ -73,4 +73,11 @@ The gameplay HUD shows a north-up minimap centered on the player. The arrow indi
 ## 1.9 physics source update
 Player vehicles now use vehicle-specific acceleration, braking, coasting and steering rates. Moving traffic responds to impact with a mass-weighted speed change. The N809 corridor now checks shoulder edges and nearby roadside trees, with collision slowdown and steering response. Static obstacles and corridor scenery use spatial grids to limit collision checks.
 
-The Android export preset is set to version 1.9.0-preview (code 9) and targets `builds/Pathghat-1.9-QA.apk`. This APK has not yet been exported. Android touch feel, collision behavior and frame time need physical-device verification.
+The earlier Android export preset targeted version 1.9.0-preview (code 9). The current preset targets version 2.0.0-preview (code 10) and `builds/Pathghat-2.0-QA.apk`; this APK has not been exported. Android touch feel, map rendering performance and frame time need physical-device verification.
+
+## 2.0 Lakshmipur district atlas
+The geographic atlas now draws the mapped Lakshmipur district boundary, all five mapped upazila boundaries, 2,326 OSM road ways, 198 waterways, 3,597 mapped water polygons, and 154 named OSM places and public-service features. It supports pan, zoom, selecting and searching named entries. District and upazila geometry is stored in WGS84 and projected for display with a local latitude correction.
+
+The vector export is `lakshmipur_map.json`; `tools/build_lakshmipur_map.py` rebuilds it from the raw Overpass extracts in `geodata/`. OSM snapshot: 2026-12-27. OSM data is © OpenStreetMap contributors and available under ODbL 1.0. The atlas links to the Bangladesh Bureau of Statistics (BBS) 2022 Lakshmipur District Report for administrative reference.
+
+This dataset is a detailed mapped-data base, not a verified exhaustive gazetteer: OSM name coverage does not include every BBS village, market, bridge, or public place. OSM boundary and feature accuracy varies, and field verification is still needed. The main 3D driving world remains the existing compact fictional layout; the district atlas is an integrated real-world exploration/reference map, not yet a district-scale 3D driving world. Do not use it for navigation or emergency response.
